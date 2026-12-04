@@ -10,6 +10,21 @@ ContentRadar recommends movies, series, YouTube videos, podcasts and anime from 
 4. **Recommend** (`src/recommender/`): a hybrid score = 75% semantic similarity + 15% popularity + 10% match with your preferred types and genres, then MMR (Maximal Marginal Relevance) re-ranking so the results don't all look the same.
 5. **Explore**: a Streamlit app with pages for home, search, recommendations, analytics, watchlist, profile and skills.
 
+```mermaid
+flowchart LR
+    subgraph Sources
+        A1[TMDB<br/>movies & series]
+        A2[YouTube]
+        A3[iTunes<br/>podcasts]
+        A4[AniList<br/>anime]
+    end
+    Sources --> B[Clean & normalize<br/>popularity 0–100 per source]
+    B --> C[Embed<br/>multilingual sentence-transformers<br/>or TF-IDF + SVD offline]
+    C --> D[Hybrid score<br/>75% semantic · 15% popularity · 10% preferences]
+    D --> E[MMR re-ranking<br/>diverse results]
+    E --> F[Streamlit app<br/>search · recommendations · analytics · skills]
+```
+
 ## Run locally
 
 ```bash
