@@ -1,7 +1,7 @@
 import streamlit as st
 from datetime import datetime
 
-def show_watchlist(user_manager):
+def show_watchlist(user_manager, df=None):
     st.markdown("# 📺 My Watchlist")
     
     # Get watchlist data
@@ -24,6 +24,11 @@ def show_watchlist(user_manager):
         }.get(x, x)
     )
     
+    # Titles from the content dataset, when available
+    titles = {}
+    if df is not None and 'id' in df.columns and 'title' in df.columns:
+        titles = dict(zip(df['id'].astype(str), df['title']))
+
     # Display watchlist
     st.markdown("### Your Watchlist")
     
@@ -31,12 +36,10 @@ def show_watchlist(user_manager):
         if status_filter != "All" and data.get('status') != status_filter:
             continue
         
-        # Get content details (you would fetch from your content DB)
-        # For now, just display the ID and status
         col1, col2, col3 = st.columns([3, 2, 1])
         
         with col1:
-            st.write(f"**{item_id}**")
+            st.write(f"**{titles.get(str(item_id), item_id)}**")
             if data.get('notes'):
                 st.caption(f"📝 {data['notes']}")
         
