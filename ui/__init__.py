@@ -1,7 +1,3 @@
 """
-UI module for ContentRadar
+UI module for ContentRadar. Run it with: streamlit run ui/app.py
 """
-
-from .app import create_app
-
-__all__ = ['create_app']
