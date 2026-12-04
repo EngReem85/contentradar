@@ -71,3 +71,9 @@ htmlcov/
 # Temporary
 tmp/
 temp/
+
+# Editors / IDE
+.vs/
+.vscode/
+.idea/
+
