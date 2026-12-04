@@ -1,30 +1,54 @@
 # ContentRadar: Smart Content Recommendation System
 
-ContentRadar recommends movies, YouTube videos, podcasts and anime from one place, and links content to skills you want to build (for example leadership or marketing), with skill names in English and Arabic.
+ContentRadar recommends movies, series, YouTube videos, podcasts and anime from one place. Describe what you want in English or Arabic ("space adventure", "قصص عن القيادة") and it finds matching content, mixing semantic similarity with popularity and your saved preferences. It also links content to skills you want to build, such as leadership or marketing.
 
 ## How it works
 
-1. **Collect**: `scripts/collect_data.py` pulls items from TMDB, YouTube, podcast feeds and AniList.
-2. **Process**: `scripts/process_data.py` cleans HTML, normalizes genres and builds one dataset.
-3. **Embed**: `scripts/generate_embeddings.py` encodes items with sentence-transformers and indexes them with FAISS.
-4. **Recommend**: a hybrid recommender combines content similarity with user preferences, then re-ranks with MMR (Maximal Marginal Relevance) so results stay relevant but varied.
-5. **Explore**: a Streamlit app (`ui/`) with pages for home, search, recommendations, skills, watchlist, profile and analytics.
-
-## Tech stack
-
-Python · Streamlit · sentence-transformers · FAISS · scikit-learn · pandas · Plotly · KeyBERT (skill extraction) · pytest
+1. **Collect** (`scripts/collect_data.py`): pulls items from TMDB (movies, series), YouTube, the iTunes podcast directory and AniList (anime) into one format.
+2. **Clean and normalize** (`scripts/process_data.py`): strips HTML, cleans titles, normalizes genres and content types, and rescales popularity to 0–100 within each source so a TMDB score and a YouTube view count become comparable.
+3. **Embed** (`scripts/generate_embeddings.py`): turns each item (title, genres, type, description) into a vector with a multilingual sentence-transformers model. If that model isn't installed or can't be downloaded, it falls back to a TF-IDF + SVD model that works offline.
+4. **Recommend** (`src/recommender/`): a hybrid score = 75% semantic similarity + 15% popularity + 10% match with your preferred types and genres, then MMR (Maximal Marginal Relevance) re-ranking so the results don't all look the same.
+5. **Explore**: a Streamlit app with pages for home, search, recommendations, analytics, watchlist, profile and skills.
 
 ## Run locally
 
 ```bash
 pip install -r requirements.txt
+pip install sentence-transformers      # optional, better (multilingual) recommendations
+cp .env.example .env                   # optional API keys
+
 python scripts/collect_data.py
 python scripts/process_data.py
 python scripts/generate_embeddings.py
-python main.py            # starts the Streamlit app on port 8501
+python main.py                         # or: streamlit run ui/app.py
 ```
 
-The data collectors need API keys for the sources you enable (for example TMDB and YouTube), set in a `.env` file.
+TMDB and YouTube need free API keys in `.env`. AniList and iTunes podcasts work without keys, so the app runs even with no keys at all.
+
+## Features
+
+- **Recommendations**: free-text search in Arabic or English, filter by content type, and "picked for you" from the items you rated highly (`recommend_similar()` also gives "more like this" for any item).
+- **Watchlist and profile**: rate items (1–5 stars) and save them, track status (plan to watch, watching, completed, on hold), ratings and preferences, stored locally as JSON.
+- **Analytics**: content by type, top items by popularity, top genres (Plotly).
+- **Skills**: skill definitions in `data/skills/*.json` (English and Arabic names, sub-skills, example scenes); the extractor tags content that relates to each skill.
+
+## Project structure
+
+```
+main.py                     # entry point, launches the Streamlit app
+scripts/                    # collect, process and embed
+src/
+├── collectors/             # TMDB, YouTube, iTunes podcasts, AniList
+├── processing/             # cleaner, normalizer, embedder
+├── recommender/            # hybrid recommender, MMR re-ranking
+├── skills/                 # skill extractor
+├── analytics/              # dashboard stats and charts
+├── user/                   # watchlist, ratings, preferences
+└── utils/config.py         # paths, keys, weights
+ui/                         # Streamlit app: pages/ and components/
+data/skills/                # skill definitions
+tests/                      # pytest suite
+```
 
 ## Tests
 
@@ -32,17 +56,11 @@ The data collectors need API keys for the sources you enable (for example TMDB a
 pytest -q
 ```
 
-The tests cover the collectors, data cleaning, skill extraction, and the MMR and hybrid recommenders.
+Covers the collectors, cleaning, skill extraction, and the MMR and hybrid recommenders. Tests run on every push with GitHub Actions.
 
-## Project structure
+## Tech stack
 
-```
-main.py                  # entry point, launches the Streamlit app
-scripts/                 # data collection, processing and embedding jobs
-ui/                      # Streamlit app: pages/ and components/
-data/skills/             # skill definitions (English and Arabic)
-tests/                   # pytest suite
-```
+Python · Streamlit · sentence-transformers · scikit-learn · pandas · NumPy · Plotly · pytest
 
 ## License
 
