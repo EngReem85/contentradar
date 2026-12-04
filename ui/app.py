@@ -7,6 +7,10 @@ sys.path.append(str(Path(__file__).parent.parent))
 
 from src.utils.config import Config
 from src.analytics.dashboard import Dashboard
+from src.recommender.hybrid import HybridRecommender
+from src.user.user_manager import UserManager
+from ui.pages.profile import show_profile as profile_page
+from ui.pages.watchlist import show_watchlist as watchlist_page
 import pandas as pd
 import logging
 
@@ -57,13 +61,39 @@ def load_data():
         logger.warning(f"Data not loaded: {e}")
         return None
 
+@st.cache_resource
+def load_recommender(n_rows):
+    """Load saved embeddings and build the recommender (None if embeddings are missing)."""
+    df = load_data()
+    if df is None:
+        return None
+    try:
+        return HybridRecommender.from_saved(df)
+    except FileNotFoundError:
+        return None
+    except Exception as e:
+        logger.warning(f"Recommender not loaded: {e}")
+        return None
+
+
+def get_user_manager():
+    if 'user_manager' not in st.session_state:
+        st.session_state['user_manager'] = UserManager("default")
+    return st.session_state['user_manager']
+
+
+def has_image(item):
+    image = item.get('image')
+    return isinstance(image, str) and image.startswith('http')
+
+
 # Main app
 def create_app():
     df = load_data()
     
     # Sidebar
     with st.sidebar:
-        st.image("https://via.placeholder.com/150x50?text=ContentRadar", use_container_width=True)
+        st.markdown("## 📡 ContentRadar")
         st.markdown("---")
         
         # Navigation
@@ -72,6 +102,7 @@ def create_app():
             "🔍 Search": "search",
             "⭐ Recommendations": "recommendations",
             "📊 Analytics": "analytics",
+            "📺 Watchlist": "watchlist",
             "👤 Profile": "profile",
             "🎯 Skills": "skills"
         }
@@ -104,8 +135,10 @@ def create_app():
         show_recommendations(df)
     elif page == "analytics":
         show_analytics(df)
+    elif page == "watchlist":
+        watchlist_page(get_user_manager(), df)
     elif page == "profile":
-        show_profile()
+        profile_page(get_user_manager())
     elif page == "skills":
         show_skills(df)
 
@@ -138,7 +171,7 @@ def show_home(df):
         
         for i, (_, row) in enumerate(sample.iterrows()):
             with cols[i % 4]:
-                if row.get('image'):
+                if has_image(row):
                     st.image(row['image'], use_container_width=True)
                 st.caption(row.get('title', 'Untitled')[:50])
     else:
@@ -148,6 +181,10 @@ def show_search(df):
     st.markdown("### 🔍 Search Content")
     query = st.text_input("Search for content...", placeholder="e.g., action movies, leadership, anime...")
     
+    if df is None:
+        st.info("📊 No data loaded. Please run data collection first.")
+        return
+
     if query:
         st.markdown("### Results")
         # Simple search
@@ -159,7 +196,7 @@ def show_search(df):
             cols = st.columns(3)
             for i, (_, row) in enumerate(results.head(9).iterrows()):
                 with cols[i % 3]:
-                    if row.get('image'):
+                    if has_image(row):
                         st.image(row['image'], use_container_width=True)
                     st.caption(row.get('title', 'Untitled'))
         else:
@@ -167,7 +204,55 @@ def show_search(df):
 
 def show_recommendations(df):
     st.markdown("### ⭐ Recommendations")
-    st.info("🔧 Recommendation system is under development. Please check back later.")
+
+    if df is None:
+        st.info("📊 No data loaded. Please run data collection first.")
+        return
+
+    recommender = load_recommender(len(df))
+    if recommender is None:
+        st.info("🧠 Embeddings not found. Run `python scripts/generate_embeddings.py` first.")
+        return
+
+    user = get_user_manager()
+    preferences = user.get_preferences()
+
+    query = st.text_input("What are you interested in?",
+                          placeholder="e.g., space adventure, قصص قيادة, funny anime...")
+    types = sorted(df['content_type'].dropna().unique()) if 'content_type' in df.columns else []
+    selected_types = st.multiselect("Content types", types)
+
+    if query:
+        with st.spinner("Finding recommendations..."):
+            results = recommender.search(query, top_k=12, preferences=preferences,
+                                         content_types=selected_types or None)
+        title = f"Results for “{query}”"
+    else:
+        liked = user.liked_items()
+        results = recommender.recommend_for_user(liked, top_k=12, preferences=preferences)
+        title = "Picked for you" if liked else "Popular right now"
+
+    st.markdown(f"#### {title}")
+    if not results:
+        st.warning("No recommendations found")
+        return
+
+    cols = st.columns(3)
+    for i, item in enumerate(results):
+        with cols[i % 3]:
+            if has_image(item):
+                st.image(item['image'], use_container_width=True)
+            st.markdown(f"**{str(item.get('title', 'Untitled'))[:60]}**")
+            st.caption(f"{item.get('content_type', '')} · {item.get('source', '')}")
+            if query:
+                st.progress(min(1.0, max(0.0, item.get('similarity', 0.0))))
+            if st.button("➕ Watchlist", key=f"wl_{item['id']}"):
+                user.add_to_watchlist(item['id'])
+                st.toast("Added to your watchlist")
+            stars = st.feedback("stars", key=f"rate_{item['id']}")
+            if stars is not None:
+                user.add_rating(item['id'], stars + 1)
+
 
 def show_analytics(df):
     st.markdown("### 📊 Analytics Dashboard")
@@ -194,10 +279,6 @@ def show_analytics(df):
             st.plotly_chart(fig2, use_container_width=True)
     else:
         st.info("No data available for analytics")
-
-def show_profile():
-    st.markdown("### 👤 Profile")
-    st.info("🔧 Profile features are under development.")
 
 def show_skills(df):
     st.markdown("### 🎯 Skills Learning")
